@@ -1,0 +1,23 @@
+source:
+  project_key: ""
+  client_id: ""
+  client_secret: ""
+  # OAuth token endpoint (Composable Commerce), not the Checkout API host.
+  auth_url: "https://auth.europe-west1.gcp.commercetools.com/oauth/token"
+  # Prefer explicit Checkout API host.
+  checkout_api_url: "https://checkout.europe-west1.gcp.commercetools.com"
+  scopes: ""
+
+target:
+  project_key: ""
+  client_id: ""
+  client_secret: ""
+  auth_url: "https://auth.eu-central-1.aws.commercetools.com/oauth/token"
+  checkout_api_url: "https://checkout.eu-central-1.aws.commercetools.com"
+  scopes: ""
+
+# Map source connector deployment UUIDs to target deployment UUIDs when IDs differ between clouds.
+# deployment_mapping:
+#   "source-deployment-uuid": "target-deployment-uuid"
+deployment_mapping:
+  "7da2cbeb-d00d-40d3-ab29-5f23f1bdcb21": "5e20cfe4-e849-4abe-b600-c8f569519138"
