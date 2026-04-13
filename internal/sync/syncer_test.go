@@ -80,16 +80,16 @@ func buildSyncer(t *testing.T, srcHandler, tgtHandler http.HandlerFunc) (*sync.S
 
 func TestApplicationDraftFrom_PreservesAllFields(t *testing.T) {
 	app := sync.Application{
-		ID:      "src-id",
-		Version: 3,
-		Key:     "my-app",
-		Name:    "My App",
-		Mode:    "CompleteFlow",
-		Status:  "Active",
-		Description: sync.LocalizedString{"en": "Desc"},
-		Logo:    &sync.ApplicationLogo{URL: "https://logo.example.com/img.svg"},
-		Countries: []string{"DE", "FR"},
-		AllowedOrigins: &sync.AllowedOrigins{AllowAll: false, Origins: []string{"https://demo.com"}},
+		ID:                     "src-id",
+		Version:                3,
+		Key:                    "my-app",
+		Name:                   "My App",
+		Mode:                   "CompleteFlow",
+		Status:                 "Active",
+		Description:            sync.LocalizedString{"en": "Desc"},
+		Logo:                   &sync.ApplicationLogo{URL: "https://logo.example.com/img.svg"},
+		Countries:              []string{"DE", "FR"},
+		AllowedOrigins:         &sync.AllowedOrigins{AllowAll: false, Origins: []string{"https://demo.com"}},
 		PaymentsConfiguration:  &sync.PaymentsConfiguration{PaymentReturnURL: "https://demo.com/return", ActivePaymentComponentType: "Component"},
 		DiscountsConfiguration: &sync.DiscountsConfiguration{AllowDiscounts: true},
 		Agreements: []sync.ApplicationAgreement{
@@ -140,15 +140,15 @@ func TestBuildApplicationUpdateActions_NameChange(t *testing.T) {
 
 func TestBuildApplicationUpdateActions_MultipleChanges(t *testing.T) {
 	src := &sync.Application{
-		Key:    "k",
-		Name:   "New Name",
-		Status: "Active",
+		Key:       "k",
+		Name:      "New Name",
+		Status:    "Active",
 		Countries: []string{"DE"},
 	}
 	tgt := &sync.Application{
-		Key:    "k",
-		Name:   "Old Name",
-		Status: "Inactive",
+		Key:       "k",
+		Name:      "Old Name",
+		Status:    "Inactive",
 		Countries: []string{"FR"},
 	}
 	actions := sync.BuildApplicationUpdateActions(src, tgt)
@@ -300,10 +300,10 @@ func TestDeriveKey_Basic(t *testing.T) {
 
 func TestPaymentIntegrationDraftFrom_TranslatesAppID(t *testing.T) {
 	src := sync.PaymentIntegration{
-		Key:  "pi-key",
-		Type: "card",
-		Name: "Credit Card",
-		Application: sync.Reference{ID: "src-app-id", TypeID: "application"},
+		Key:                 "pi-key",
+		Type:                "card",
+		Name:                "Credit Card",
+		Application:         sync.Reference{ID: "src-app-id", TypeID: "application"},
 		ConnectorDeployment: &sync.Reference{ID: "src-dep-id", TypeID: "deployment"},
 	}
 	mapping := map[string]string{"src-dep-id": "tgt-dep-id"}
@@ -323,8 +323,8 @@ func TestPaymentIntegrationDraftFrom_TranslatesAppID(t *testing.T) {
 
 func TestPaymentIntegrationDraftFrom_NoKeyDerives(t *testing.T) {
 	src := sync.PaymentIntegration{
-		Type: "card",
-		Name: "Credit Card via Adyen",
+		Type:        "card",
+		Name:        "Credit Card via Adyen",
 		Application: sync.Reference{ID: "src-app-id", TypeID: "application"},
 	}
 	draft := sync.PaymentIntegrationDraftFrom(src, "tgt-app-id", nil)
@@ -393,12 +393,12 @@ func makeApp(id, key, version int) sync.Application {
 // makePI creates a minimal PaymentIntegration for testing.
 func makePI(id int, appID string) sync.PaymentIntegration {
 	return sync.PaymentIntegration{
-		ID:      fmt.Sprintf("pi-%d", id),
-		Version: 1,
-		Key:     fmt.Sprintf("pi-key-%d", id),
-		Name:    fmt.Sprintf("PI %d", id),
-		Type:    "card",
-		Status:  "Active",
+		ID:          fmt.Sprintf("pi-%d", id),
+		Version:     1,
+		Key:         fmt.Sprintf("pi-key-%d", id),
+		Name:        fmt.Sprintf("PI %d", id),
+		Type:        "card",
+		Status:      "Active",
 		Application: sync.Reference{ID: appID, TypeID: "application"},
 	}
 }

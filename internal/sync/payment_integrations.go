@@ -76,14 +76,14 @@ func PaymentIntegrationDraftFrom(
 	}
 
 	draft := PaymentIntegrationDraft{
-		Key:           key,
-		Type:          src.Type,
-		Name:          src.Name,
-		Status:        src.Status,
-		ComponentType: src.ComponentType,
-		Predicate:     src.Predicate,
-		DisplayInfo:   src.DisplayInfo,
-		SortingInfo:   src.SortingInfo,
+		Key:                            key,
+		Type:                           src.Type,
+		Name:                           src.Name,
+		Status:                         src.Status,
+		ComponentType:                  src.ComponentType,
+		Predicate:                      src.Predicate,
+		DisplayInfo:                    src.DisplayInfo,
+		SortingInfo:                    src.SortingInfo,
 		AutomatedReversalConfiguration: src.AutomatedReversalConfiguration,
 		Application: Reference{
 			ID:     targetAppID,
@@ -134,7 +134,7 @@ func BuildPaymentIntegrationUpdateActions(
 	}
 	if !reflect.DeepEqual(src.AutomatedReversalConfiguration, tgt.AutomatedReversalConfiguration) {
 		actions = append(actions, UpdateAction{
-			"action":                        "setAutomatedReversalConfiguration",
+			"action":                         "setAutomatedReversalConfiguration",
 			"automatedReversalConfiguration": src.AutomatedReversalConfiguration,
 		})
 	}

@@ -12,7 +12,7 @@ import (
 
 var (
 	configFile string
-	full      bool
+	full       bool
 )
 
 var rootCmd = &cobra.Command{
