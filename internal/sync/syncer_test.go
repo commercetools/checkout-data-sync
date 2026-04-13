@@ -278,18 +278,22 @@ func TestBuildApplicationUpdateActions_AgreementRemove(t *testing.T) {
 
 func TestDeriveKey_Basic(t *testing.T) {
 	cases := []struct {
+		id   string
 		name string
 		want string
 	}{
-		{"Credit Card via Adyen", "credit-card-via-adyen"},
-		{"PayPal", "paypal"},
-		{"Apple Pay (Express)", "apple-pay-express"},
-		{"My--Service!", "my-service"},
+		{"abc-123", "Credit Card via Adyen", "abc-123-credit-card-via-adyen"},
+		{"abc-123", "PayPal", "abc-123-paypal"},
+		{"abc-123", "Apple Pay (Express)", "abc-123-apple-pay-express"},
+		{"abc-123", "My--Service!", "abc-123-my-service"},
+		// Two PIs with the same name get different keys because IDs differ.
+		{"id-001", "Shared Name", "id-001-shared-name"},
+		{"id-002", "Shared Name", "id-002-shared-name"},
 	}
 	for _, tc := range cases {
-		got := sync.DeriveKey(tc.name)
+		got := sync.DeriveKey(tc.id, tc.name)
 		if got != tc.want {
-			t.Errorf("DeriveKey(%q) = %q, want %q", tc.name, got, tc.want)
+			t.Errorf("DeriveKey(%q, %q) = %q, want %q", tc.id, tc.name, got, tc.want)
 		}
 	}
 }

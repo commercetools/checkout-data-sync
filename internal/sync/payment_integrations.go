@@ -72,7 +72,7 @@ func PaymentIntegrationDraftFrom(
 ) PaymentIntegrationDraft {
 	key := src.Key
 	if key == "" {
-		key = DeriveKey(src.Name)
+		key = DeriveKey(src.ID, src.Name)
 	}
 
 	draft := PaymentIntegrationDraft{
@@ -165,21 +165,13 @@ func BuildPaymentIntegrationUpdateActions(
 
 var nonAlphanumDash = regexp.MustCompile(`[^a-z0-9\-_]`)
 
-// DeriveKey turns a human-readable name into a valid commercetools key
-// (2-256 chars, ^[A-Za-z0-9_-]+$). Used when a payment integration has no key.
-func DeriveKey(name string) string {
-	key := strings.ToLower(name)
-	// Replace spaces and most punctuation with dashes.
-	var b strings.Builder
-	for _, r := range key {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune('-')
-		}
-	}
-	key = nonAlphanumDash.ReplaceAllString(b.String(), "")
-	// Collapse runs of dashes.
+// DeriveKey builds a stable commercetools key (2-256 chars, ^[A-Za-z0-9_-]+$)
+// for a payment integration that has no explicit key. It combines the source ID
+// with the sanitised name so that two integrations sharing the same display name
+// still receive distinct derived keys.
+func DeriveKey(id, name string) string {
+	key := sanitiseKeySegment(id) + "-" + sanitiseKeySegment(name)
+	// Collapse any runs of dashes that resulted from the concatenation.
 	for strings.Contains(key, "--") {
 		key = strings.ReplaceAll(key, "--", "-")
 	}
@@ -192,4 +184,18 @@ func DeriveKey(name string) string {
 		key = key[:256]
 	}
 	return key
+}
+
+// sanitiseKeySegment lowercases s and replaces any character that is not
+// a–z, 0–9, or dash/underscore with a dash.
+func sanitiseKeySegment(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('-')
+		}
+	}
+	return nonAlphanumDash.ReplaceAllString(b.String(), "")
 }
