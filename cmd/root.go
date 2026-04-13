@@ -6,27 +6,27 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
-	"github.com/commercetools/checkout-cloud-sync/internal/sync"
+	"github.com/commercetools/checkout-data-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/sync"
 )
 
 var (
 	configFile string
-	full      bool
+	full       bool
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "checkout-cloud-sync",
+	Use:   "checkout-data-sync",
 	Short: "Migrate commercetools Checkout resources between cloud providers",
-	Long: `checkout-cloud-sync migrates commercetools Checkout resources
+	Long: `checkout-data-sync migrates commercetools Checkout resources
 (applications and payment-integrations) from a source project to a target project.
 
 Without -f, runs in dry-run mode and prints what would be migrated.
 With -f, performs the actual migration of both applications and payment-integrations.
 
 Example:
-  checkout-cloud-sync -c config.yml        # dry-run
-  checkout-cloud-sync -c config.yml -f     # execute migration`,
+  checkout-data-sync -c config.yml        # dry-run
+  checkout-data-sync -c config.yml -f     # execute migration`,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.Load(configFile)

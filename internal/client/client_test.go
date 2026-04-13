@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/client"
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/client"
+	"github.com/commercetools/checkout-data-sync/internal/config"
 )
 
 // tokenHandler always returns a valid token response.

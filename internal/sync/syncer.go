@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/client"
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/client"
+	"github.com/commercetools/checkout-data-sync/internal/config"
 )
 
 type apiClient interface {
@@ -176,7 +176,7 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 		// Determine the key to use for matching in target.
 		key := src.Key
 		if key == "" {
-			key = DeriveKey(src.Name)
+			key = DeriveKey(src.ID, src.Name)
 			s.printf("  WARN: payment integration %q has no key; derived key %q\n", src.ID, key)
 		}
 

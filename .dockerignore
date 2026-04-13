@@ -1,0 +1,19 @@
+# Credentials and local config — must never be baked into the image.
+config.yml
+
+# Go build cache and test artifacts
+*.test
+*.out
+
+# Git history
+.git
+.gitignore
+
+# Editor/IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store

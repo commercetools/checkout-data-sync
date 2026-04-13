@@ -1,4 +1,4 @@
-module github.com/commercetools/checkout-cloud-sync
+module github.com/commercetools/checkout-data-sync
 
 go 1.21
 

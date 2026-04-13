@@ -1,6 +1,6 @@
 package main
 
-import "github.com/commercetools/checkout-cloud-sync/cmd"
+import "github.com/commercetools/checkout-data-sync/cmd"
 
 func main() {
 	cmd.Execute()

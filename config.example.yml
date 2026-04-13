@@ -20,4 +20,4 @@ target:
 # deployment_mapping:
 #   "source-deployment-uuid": "target-deployment-uuid"
 deployment_mapping:
-  "7da2cbeb-d00d-40d3-ab29-5f23f1bdcb21": "5e20cfe4-e849-4abe-b600-c8f569519138"
+  "source-deployment-uuid": "target-deployment-uuid"
