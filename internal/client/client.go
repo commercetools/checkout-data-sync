@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/config"
 )
 
 // Client is an authenticated Checkout API client for a single project.

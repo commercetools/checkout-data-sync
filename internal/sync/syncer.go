@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/client"
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/client"
+	"github.com/commercetools/checkout-data-sync/internal/config"
 )
 
 type apiClient interface {

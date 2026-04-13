@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/commercetools/checkout-cloud-sync/internal/config"
-	"github.com/commercetools/checkout-cloud-sync/internal/sync"
+	"github.com/commercetools/checkout-data-sync/internal/config"
+	"github.com/commercetools/checkout-data-sync/internal/sync"
 )
 
 // ---- helpers -----------------------------------------------------------------

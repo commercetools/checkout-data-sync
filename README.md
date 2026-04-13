@@ -1,8 +1,7 @@
-# checkout-cloud-sync
+# checkout-data-sync
 
-[![CI](https://github.com/commercetools/checkout-cloud-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/commercetools/checkout-cloud-sync/actions)
-[![codecov](https://codecov.io/gh/commercetools/checkout-cloud-sync/branch/main/graph/badge.svg)](https://codecov.io/gh/commercetools/checkout-cloud-sync)
-[![Docker Pulls](https://img.shields.io/docker/pulls/commercetools/checkout-cloud-sync)](https://hub.docker.com/r/commercetools/checkout-cloud-sync)
+[![CI](https://github.com/commercetools/checkout-data-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/commercetools/checkout-data-sync/actions)
+[![Docker Pulls](https://img.shields.io/docker/pulls/commercetools/checkout-data-sync)](https://hub.docker.com/r/commercetools/checkout-data-sync)
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -81,7 +80,7 @@ Applications are synced first because Payment Integrations reference them by ID.
 ### Usage
 
 ```
-usage: checkout-cloud-sync
+usage: checkout-data-sync
  -c, --config <path>   Path to config file (default: config.yml)
  -f, --full            Execute the migration. Omit to perform a dry-run
                        instead (shows what would be created or updated,
@@ -95,7 +94,7 @@ By default the tool runs in **dry-run** mode: it compares source and target reso
 ##### Build
 
 ```bash
-docker build -t checkout-cloud-sync .
+docker build -t checkout-data-sync .
 ```
 
 ##### Run
@@ -105,14 +104,14 @@ Mount your `config.yml` at `/app/config.yml` via a volume — credentials must n
 ```bash
 docker run --rm \
   -v $(pwd)/config.yml:/app/config.yml \
-  checkout-cloud-sync
+  checkout-data-sync
 ```
 
 ### Examples
 
 - To perform a dry-run (default):
   ```bash
-  docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-cloud-sync
+  docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-data-sync
   ```
 
   Example output:
@@ -140,21 +139,21 @@ docker run --rm \
 
 - To execute the migration:
   ```bash
-  docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-cloud-sync -f
+  docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-data-sync -f
   ```
 
 - To use a config file at a custom path:
   ```bash
   docker run --rm \
     -v $(pwd)/staging.yml:/app/staging.yml \
-    checkout-cloud-sync -c /app/staging.yml -f
+    checkout-data-sync -c /app/staging.yml -f
   ```
 
 - To build and run without Docker:
   ```bash
-  go build -o checkout-cloud-sync .
-  ./checkout-cloud-sync -c config.yml        # dry-run
-  ./checkout-cloud-sync -c config.yml -f     # execute
+  go build -o checkout-data-sync .
+  ./checkout-data-sync -c config.yml        # dry-run
+  ./checkout-data-sync -c config.yml -f     # execute
   ```
 
 ### Sync Behaviour
@@ -224,3 +223,7 @@ For least-privilege access, use the following scopes instead of `manage_project`
 | Write applications | — | `manage_checkout_applications:{projectKey}` |
 | Read payment integrations | `view_checkout_payment_integrations:{projectKey}` | — |
 | Write payment integrations | — | `manage_checkout_payment_integrations:{projectKey}` |
+
+____
+
+#### Maintained by: [ogwurujohnson](https://github.com/ogwurujohnson)

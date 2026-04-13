@@ -11,7 +11,7 @@ COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w" \
-    -o checkout-cloud-sync .
+    -o checkout-data-sync .
 
 # --- runtime stage ---
 FROM alpine:3.19
@@ -21,9 +21,9 @@ RUN apk --no-cache add ca-certificates
 
 WORKDIR /app
 
-COPY --from=builder /build/checkout-cloud-sync .
+COPY --from=builder /build/checkout-data-sync .
 
 # Mount your config.yml at /app/config.yml via a volume (see README).
 # Credentials must never be baked into the image.
-ENTRYPOINT ["./checkout-cloud-sync"]
+ENTRYPOINT ["./checkout-data-sync"]
 CMD ["--config", "config.yml"]
