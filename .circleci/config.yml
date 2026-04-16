@@ -1,5 +1,8 @@
 version: 2.1
 
+orbs:
+  serenity: commercetools/serenity@0.17
+
 executors:
   go-executor:
     docker:
