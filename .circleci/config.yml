@@ -1,0 +1,62 @@
+version: 2.1
+
+executors:
+  go-executor:
+    docker:
+      - image: cimg/go:1.22
+
+jobs:
+  test_and_build:
+    executor: go-executor
+    steps:
+      - checkout
+      - run:
+          name: Download dependencies
+          command: go mod download
+      - run:
+          name: Verify dependencies
+          command: go mod verify
+      - run:
+          name: Vet
+          command: go vet ./...
+      - run:
+          name: Test
+          command: go test -race -coverprofile=coverage.out ./...
+      - run:
+          name: Build
+          command: go build -o /dev/null .
+    
+  build-publish-data-sync:
+    docker:
+      - image: cimg/base:2026.02
+    steps:
+      - checkout
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - serenity/install
+      - run: serenity configure-docker
+      - run:
+          name: Clone and Build checkout data sync from external repo
+          command: |
+            docker build .  -f Dockerfile --tag gcr.io/ct-images/checkout/data-sync:latest
+            docker push gcr.io/ct-images/checkout/data-sync:latest
+
+workflows:
+  version: 2
+  ci:
+    jobs:
+      - test_and_build:
+          filters:
+            tags:
+              only: /.*/
+            branches:
+              only: /.*/
+      
+      - build-publish-data-sync:
+          requires:
+            - test_and_build
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v.*/
