@@ -1,6 +1,6 @@
 # checkout-data-sync
 
-[![CI](https://github.com/commercetools/checkout-data-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/commercetools/checkout-data-sync/actions)
+[![CI](https://dl.circleci.com/status-badge/img/gh/commercetools/checkout-data-sync/tree/main.svg?style=svg)](https://dl.circleci.com/status-badge/redirect/gh/commercetools/checkout-data-sync/tree/main)
 [![Docker Pulls](https://img.shields.io/docker/pulls/commercetools/checkout-data-sync)](https://hub.docker.com/r/commercetools/checkout-data-sync)
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->

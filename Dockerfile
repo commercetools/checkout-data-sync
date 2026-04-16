@@ -1,5 +1,5 @@
 # --- build stage ---
-FROM golang:1.21-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /build
 
@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o checkout-data-sync .
 
 # --- runtime stage ---
-FROM alpine:3.19
+FROM alpine:3.21.6
 
 # ca-certificates is required for TLS connections to the commercetools APIs.
 RUN apk --no-cache add ca-certificates
