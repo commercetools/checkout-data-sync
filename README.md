@@ -213,6 +213,44 @@ in deployment_mapping — add it under deployment_mapping in config.yml and retr
 
 Errors on individual resources are non-fatal. The tool logs each failure, continues processing the remaining resources, and exits with a non-zero status when any error occurred. This means a single bad resource never blocks the rest of the migration.
 
+#### Sample response
+```bash
+=== MIGRATING resources (source → target) ===
+
+--- Applications ---
+Found 1 application(s) in source project "hello-johnson-test"
+
+applications   0% |                                        | (0/1, 0 res/hr) [0s:0s]  [CREATE] application "sample-johnson"
+           → created (id: 7936a42c-8d88-4ba9-b135-d9ed1b01438d)
+                                                                                    
+Applications: 1 to create, 0 to update, 0 skipped/errors
+
+--- Payment Integrations ---
+Found 2 payment integration(s) in source project "hello-johnson-test"
+
+payment-integrations   0% |                                        | (0/2, 0 res/hr) [0s:0s]  WARN: payment integration "9d99323c-5f8c-43f0-af0a-a56543a0c04b" has no key; derived key "9d99323c-5f8c-43f0-af0a-a56543a0c04b-credit-card"
+  [CREATE] payment integration "9d99323c-5f8c-43f0-af0a-a56543a0c04b-credit-card"
+           → created (id: cab9fbf3-84bf-4be7-8689-51b80274956e)
+                                                                                            
+Payment integrations: 1 to create, 0 to update, 1 skipped/errors
+
+ERROR during payment-integration sync: payment integration errors:
+payment integration "helo-jay": cannot resolve target app ID for source app "ff3947a3-f9a6-429f-9614-7d875ccc9411"
+
+=== source HTTP metrics ===
+  4 requests (3.7 req/s over 1.08s)
+  2xx=3  4xx=1  5xx=0  other=0  net-errors=0
+  latency p50=94ms  p95=170ms  p99=170ms
+
+=== target HTTP metrics ===
+  5 requests (5.2 req/s over 970ms)
+  2xx=5  4xx=0  5xx=0  other=0  net-errors=0
+  latency p50=127ms  p95=457ms  p99=457ms
+Error: sync completed with errors (see output above)
+sync completed with errors (see output above)
+exit status 1
+```
+
 ## Scopes
 
 For least-privilege access, use the following scopes instead of `manage_project`:
@@ -225,5 +263,7 @@ For least-privilege access, use the following scopes instead of `manage_project`
 | Write payment integrations | — | `manage_checkout_payment_integrations:{projectKey}` |
 
 ____
+
+
 
 #### Maintained by: [ogwurujohnson](https://github.com/ogwurujohnson)

@@ -27,7 +27,11 @@ type Client struct {
 	tokenMu     sync.Mutex
 	accessToken string
 	tokenExpiry time.Time
+	metrics     *Metrics
 }
+
+// Metrics returns the per-client metrics collector. Never nil.
+func (c *Client) Metrics() *Metrics { return c.metrics }
 
 // newTransport builds an http.Transport tuned for concurrent use against a
 // single API host. Defaults (MaxIdleConnsPerHost=2) would serialise most of
@@ -85,7 +89,8 @@ func New(cfg config.ProjectConfig) (*Client, error) {
 			Timeout:   60 * time.Second,
 			Transport: newTransport(),
 		},
-		cfg: cfg,
+		cfg:     cfg,
+		metrics: newMetrics(),
 	}
 	if err := c.fetchToken(context.Background()); err != nil {
 		return nil, fmt.Errorf("authenticating against %s: %w", cfg.AuthURL, err)
@@ -108,13 +113,16 @@ func (c *Client) fetchToken(ctx context.Context) error {
 	req.Header.Set("Authorization", "Basic "+creds)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
+	start := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
+		c.metrics.record(0, time.Since(start), true, 0)
 		return fmt.Errorf("token request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
+	c.metrics.record(resp.StatusCode, time.Since(start), false, len(body))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("token endpoint returned HTTP %d: %s", resp.StatusCode, body)
 	}
@@ -188,13 +196,16 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}, 
 		req.Header.Set("Content-Type", "application/json")
 	}
 
+	start := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
+		c.metrics.record(0, time.Since(start), true, 0)
 		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(resp.Body)
+	c.metrics.record(resp.StatusCode, time.Since(start), false, len(respBody))
 
 	for _, s := range acceptStatus {
 		if resp.StatusCode == s {
