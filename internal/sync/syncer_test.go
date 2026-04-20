@@ -771,6 +771,12 @@ func TestSync_OutputContainsSummary(t *testing.T) {
 	if !strings.Contains(out, "Payment integrations:") {
 		t.Errorf("output missing 'Payment integrations:' summary:\n%s", out)
 	}
+	// Metrics block is emitted by writeMetricsSummary at end of Sync.
+	for _, want := range []string{"source HTTP metrics", "target HTTP metrics", "latency p50"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing metrics fragment %q:\n%s", want, out)
+		}
+	}
 }
 
 // ---- IndexPaymentIntegrations / MatchTargetPI unit tests ---------------------
@@ -923,6 +929,56 @@ func TestSync_Force_KeyChanged_UsesSetKey(t *testing.T) {
 	}
 	if strings.Contains(out, "[CREATE]") {
 		t.Errorf("must not CREATE when key changed — should UPDATE:\n%s", out)
+	}
+}
+
+// TestSync_ParallelListing verifies that source and target list calls run
+// concurrently within each phase. Each list handler sleeps for a fixed
+// duration; wall-clock time must be closer to one hold than two.
+func TestSync_ParallelListing(t *testing.T) {
+	const holdTime = 120 * time.Millisecond
+
+	srcHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			time.Sleep(holdTime)
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
+		case strings.HasSuffix(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
+			time.Sleep(holdTime)
+			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
+		default:
+			notFoundResp(w)
+		}
+	})
+	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			time.Sleep(holdTime)
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
+		case strings.HasSuffix(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
+			time.Sleep(holdTime)
+			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
+		default:
+			notFoundResp(w)
+		}
+	})
+
+	s, _ := buildSyncer(t, srcHandler, tgtHandler)
+
+	start := time.Now()
+	if err := s.Sync(context.Background(), false); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	elapsed := time.Since(start)
+
+	// Two phases × two list calls = 4 × holdTime if sequential.
+	// Parallel listing within each phase = 2 × holdTime.
+	// Allow headroom for scheduling overhead.
+	sequential := 4 * holdTime
+	parallel := 2 * holdTime
+	if elapsed > sequential-holdTime/2 {
+		t.Errorf("Sync took %v with %d list calls × %v each; expected parallel listing near %v, sequential would be %v",
+			elapsed, 4, holdTime, parallel, sequential)
 	}
 }
 

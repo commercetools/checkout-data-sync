@@ -102,7 +102,14 @@ func ApplicationDraftFrom(src Application) ApplicationDraft {
 
 // BuildApplicationUpdateActions returns the minimal set of update actions needed
 // to make target match source. Key and mode are immutable and are not included.
+//
+// Fast path: if src and tgt fingerprint identically, no fields differ — return
+// nil up front and skip the 8 field-level reflect.DeepEqual calls below.
 func BuildApplicationUpdateActions(src, tgt *Application) []UpdateAction {
+	if ApplicationFingerprint(*src) == ApplicationFingerprint(*tgt) {
+		return nil
+	}
+
 	var actions []UpdateAction
 
 	if src.Name != tgt.Name {

@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"time"
+
+	"github.com/schollz/progressbar/v3"
 
 	"github.com/commercetools/checkout-data-sync/internal/client"
 	"github.com/commercetools/checkout-data-sync/internal/config"
@@ -26,12 +29,17 @@ type apiClient interface {
 }
 
 type Syncer struct {
-	source      apiClient
-	target      apiClient
+	source      *client.Client
+	target      *client.Client
 	cfg         *config.Config
 	out         io.Writer
 	concurrency int
 	logMu       sync.Mutex // serialises writes to out so parallel log lines don't interleave mid-line
+
+	// progressOut is where progress bars are rendered. Nil means no bar
+	// (non-TTY, tests, or dry-run). Separate from out so bar ANSI codes
+	// don't corrupt log output on the main stream.
+	progressOut io.Writer
 }
 
 // New creates a Syncer, authenticating against both projects immediately.
@@ -51,6 +59,14 @@ func New(cfg *config.Config, out io.Writer) (*Syncer, error) {
 		out:         out,
 		concurrency: defaultConcurrency,
 	}, nil
+}
+
+// SetProgressOutput enables progress-bar rendering to the given writer.
+// Typical callers pass os.Stderr when it's an interactive TTY, and leave it
+// unset otherwise. When unset, no progress bar is drawn (per-line logs still
+// go to out as usual).
+func (s *Syncer) SetProgressOutput(w io.Writer) {
+	s.progressOut = w
 }
 
 // Sync compares source and target resources and either prints a plan (dry-run)
@@ -75,6 +91,10 @@ func (s *Syncer) Sync(ctx context.Context, full bool) error {
 		s.printf("ERROR during payment-integration sync: %v\n", piErr)
 	}
 
+	// Emit HTTP metrics summary for both clients so users can see throughput,
+	// tail latency, and error counts without re-running under a profiler.
+	s.writeMetricsSummary()
+
 	if appErr != nil || piErr != nil {
 		return fmt.Errorf("sync completed with errors (see output above)")
 	}
@@ -87,19 +107,33 @@ func (s *Syncer) Sync(ctx context.Context, full bool) error {
 func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]string, error) {
 	s.printf("--- Applications ---\n")
 
-	srcApps, err := listAllApplications(ctx, s.source)
-	if err != nil {
-		return nil, fmt.Errorf("fetching source applications: %w", err)
+	// Pipeline stage 1 (fetch): source and target lists are independent, so
+	// run them concurrently and wait for both. Cuts the list wall-time from
+	// t_src + t_tgt to max(t_src, t_tgt).
+	var (
+		srcApps, tgtApps []Application
+		srcErr, tgtErr   error
+		wg               sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		srcApps, srcErr = listAllApplications(ctx, s.source)
+	}()
+	go func() {
+		defer wg.Done()
+		tgtApps, tgtErr = listAllApplications(ctx, s.target)
+	}()
+	wg.Wait()
+
+	if srcErr != nil {
+		return nil, fmt.Errorf("fetching source applications: %w", srcErr)
+	}
+	if tgtErr != nil {
+		return nil, fmt.Errorf("fetching target applications: %w", tgtErr)
 	}
 	s.printf("Found %d application(s) in source project %q\n\n", len(srcApps), s.cfg.Source.ProjectKey)
 
-	// Batch lookup: fetch all target apps once, index by key. Replaces N
-	// per-source GET /applications/key={key} round-trips with a single paged
-	// list call.
-	tgtApps, err := listAllApplications(ctx, s.target)
-	if err != nil {
-		return nil, fmt.Errorf("fetching target applications: %w", err)
-	}
 	tgtByKey := IndexApplications(tgtApps)
 
 	appIDMap := make(map[string]string, len(srcApps))
@@ -121,7 +155,13 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 		}
 	}
 
+	var bar progressBar = noopBar{}
+	if full {
+		bar = s.newPhaseBar(len(srcApps), "applications")
+	}
+
 	run := func(src Application) {
+		defer func() { _ = bar.Add(1) }()
 		tgt := tgtByKey[src.Key]
 
 		if tgt == nil {
@@ -174,6 +214,7 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 	}
 
 	s.runInPool(srcApps, func(src Application) { run(src) })
+	_ = bar.Finish()
 
 	s.printf("\nApplications: %d to create, %d to update, %d skipped/errors\n\n",
 		created, updated, skipped)
@@ -184,25 +225,39 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 	return appIDMap, nil
 }
 
-// runInPool runs fn for every element of items using up to s.concurrency
-// worker goroutines, blocking until all workers complete.
-func runInPool[T any](concurrency int, items []T, fn func(T)) {
+// runInPoolStream runs fn for each item received on in, with at most
+// concurrency workers active at once. Workers start immediately, so the
+// producer can feed items as they become available (enabling a
+// list → plan → execute pipeline rather than full materialisation first).
+// Returns only after in is closed and every item has been processed.
+func runInPoolStream[T any](concurrency int, in <-chan T, fn func(T)) {
 	if concurrency < 1 {
 		concurrency = 1
 	}
-	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
-	for i := range items {
-		item := items[i]
+	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
-		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
-			defer func() { <-sem }()
-			fn(item)
+			for item := range in {
+				fn(item)
+			}
 		}()
 	}
 	wg.Wait()
+}
+
+// runInPool is a convenience wrapper over runInPoolStream for callers that
+// already hold the full slice in memory.
+func runInPool[T any](concurrency int, items []T, fn func(T)) {
+	ch := make(chan T, concurrency)
+	go func() {
+		defer close(ch)
+		for i := range items {
+			ch <- items[i]
+		}
+	}()
+	runInPoolStream(concurrency, ch, fn)
 }
 
 func (s *Syncer) runInPool(apps []Application, fn func(Application)) {
@@ -218,20 +273,35 @@ func (s *Syncer) runPIsInPool(pis []PaymentIntegration, fn func(PaymentIntegrati
 func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDMap map[string]string) error {
 	s.printf("--- Payment Integrations ---\n")
 
-	srcPIs, err := listAllPaymentIntegrations(ctx, s.source)
-	if err != nil {
-		return fmt.Errorf("fetching source payment integrations: %w", err)
+	// Pipeline stage 1 (fetch): source and target PI lists are independent.
+	// Run them concurrently — same shape as the applications phase.
+	var (
+		srcPIs, allTgtPIs []PaymentIntegration
+		srcErr, tgtErr    error
+		wg                sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		srcPIs, srcErr = listAllPaymentIntegrations(ctx, s.source)
+	}()
+	go func() {
+		defer wg.Done()
+		// Name index enables key-change detection: when a source key no longer
+		// exists in target we fall back to a name match and issue setKey
+		// instead of creating a duplicate.
+		allTgtPIs, tgtErr = listAllPaymentIntegrations(ctx, s.target)
+	}()
+	wg.Wait()
+
+	if srcErr != nil {
+		return fmt.Errorf("fetching source payment integrations: %w", srcErr)
+	}
+	if tgtErr != nil {
+		return fmt.Errorf("fetching target payment integrations: %w", tgtErr)
 	}
 	s.printf("Found %d payment integration(s) in source project %q\n\n", len(srcPIs), s.cfg.Source.ProjectKey)
 
-	// Pre-fetch all target PIs and index by key and name.
-	// Indexing by name enables key-change detection: when a source key no longer
-	// exists in target we fall back to a name match and issue setKey instead of
-	// creating a duplicate.
-	allTgtPIs, err := listAllPaymentIntegrations(ctx, s.target)
-	if err != nil {
-		return fmt.Errorf("fetching target payment integrations: %w", err)
-	}
 	tgtByKey, tgtByName := IndexPaymentIntegrations(allTgtPIs)
 
 	var errsMu sync.Mutex
@@ -239,7 +309,13 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 
 	var created, updated, skipped int64
 
+	var bar progressBar = noopBar{}
+	if force {
+		bar = s.newPhaseBar(len(srcPIs), "payment-integrations")
+	}
+
 	run := func(src PaymentIntegration) {
+		defer func() { _ = bar.Add(1) }()
 		// Determine the key to use for matching in target.
 		key := src.Key
 		if key == "" {
@@ -331,6 +407,7 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 	}
 
 	s.runPIsInPool(srcPIs, func(src PaymentIntegration) { run(src) })
+	_ = bar.Finish()
 
 	s.printf("\nPayment integrations: %d to create, %d to update, %d skipped/errors\n\n",
 		created, updated, skipped)
@@ -414,4 +491,46 @@ func (s *Syncer) printf(format string, args ...interface{}) {
 func isNotFound(err error) bool {
 	var e *client.HTTPError
 	return errors.As(err, &e) && e.StatusCode == http.StatusNotFound
+}
+
+// writeMetricsSummary renders per-client HTTP metrics (RPS, status codes,
+// latency percentiles) at the end of Sync so operators can see throughput and
+// error shape without re-running under a profiler.
+func (s *Syncer) writeMetricsSummary() {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	s.source.Metrics().Snapshot().Write(s.out, "source")
+	s.target.Metrics().Snapshot().Write(s.out, "target")
+}
+
+// progressBar is the minimal interface syncer needs from progressbar.ProgressBar;
+// this lets us swap in a no-op implementation when progress rendering is disabled.
+type progressBar interface {
+	Add(int) error
+	Finish() error
+}
+
+// noopBar is used when progress rendering is disabled (non-TTY, tests, dry-run).
+type noopBar struct{}
+
+func (noopBar) Add(int) error  { return nil }
+func (noopBar) Finish() error  { return nil }
+
+// newPhaseBar returns a progress bar for an execution phase, or a no-op bar
+// when s.progressOut is nil. The bar is written to s.progressOut (typically
+// os.Stderr) so its ANSI control codes don't corrupt the main log stream.
+func (s *Syncer) newPhaseBar(total int, description string) progressBar {
+	if s.progressOut == nil || total <= 0 {
+		return noopBar{}
+	}
+	return progressbar.NewOptions(total,
+		progressbar.OptionSetWriter(s.progressOut),
+		progressbar.OptionSetDescription(description),
+		progressbar.OptionShowCount(),
+		progressbar.OptionShowIts(),
+		progressbar.OptionSetItsString("res"),
+		progressbar.OptionThrottle(100*time.Millisecond),
+		progressbar.OptionClearOnFinish(),
+		progressbar.OptionSetRenderBlankState(true),
+	)
 }

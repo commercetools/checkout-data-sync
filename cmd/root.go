@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/commercetools/checkout-data-sync/internal/config"
 	"github.com/commercetools/checkout-data-sync/internal/sync"
@@ -37,6 +38,11 @@ Example:
 		syncer, err := sync.New(cfg, os.Stdout)
 		if err != nil {
 			return fmt.Errorf("initializing syncer: %w", err)
+		}
+		// Enable progress bar output on stderr only when it's an interactive
+		// TTY — otherwise (CI, redirected logs) it produces noisy escape codes.
+		if term.IsTerminal(int(os.Stderr.Fd())) {
+			syncer.SetProgressOutput(os.Stderr)
 		}
 
 		return syncer.Sync(cmd.Context(), full)
