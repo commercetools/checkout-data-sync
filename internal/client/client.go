@@ -8,20 +8,46 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commercetools/checkout-data-sync/internal/config"
 )
 
 // Client is an authenticated Checkout API client for a single project.
+// Client methods are safe for concurrent use: token refresh is guarded by a
+// mutex and the underlying http.Client shares a tuned transport across calls.
 type Client struct {
 	http        *http.Client
 	cfg         config.ProjectConfig
+	tokenMu     sync.Mutex
 	accessToken string
 	tokenExpiry time.Time
+}
+
+// newTransport builds an http.Transport tuned for concurrent use against a
+// single API host. Defaults (MaxIdleConnsPerHost=2) would serialise most of
+// the migration traffic; these values raise the ceiling so a worker pool of
+// ~16 goroutines can actually reuse keep-alive connections.
+func newTransport() *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          128,
+		MaxIdleConnsPerHost:   64,
+		MaxConnsPerHost:       64,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
 }
 
 type tokenResponse struct {
@@ -55,8 +81,11 @@ func (e *HTTPError) Error() string {
 // New creates a Client and eagerly fetches an OAuth2 client-credentials token.
 func New(cfg config.ProjectConfig) (*Client, error) {
 	c := &Client{
-		http: &http.Client{Timeout: 30 * time.Second},
-		cfg:  cfg,
+		http: &http.Client{
+			Timeout:   60 * time.Second,
+			Transport: newTransport(),
+		},
+		cfg: cfg,
 	}
 	if err := c.fetchToken(context.Background()); err != nil {
 		return nil, fmt.Errorf("authenticating against %s: %w", cfg.AuthURL, err)
@@ -64,6 +93,7 @@ func New(cfg config.ProjectConfig) (*Client, error) {
 	return c, nil
 }
 
+// fetchToken makes the OAuth2 token request. Callers must hold c.tokenMu.
 func (c *Client) fetchToken(ctx context.Context) error {
 	form := url.Values{"grant_type": {"client_credentials"}}
 	if c.cfg.Scopes != "" {
@@ -99,11 +129,19 @@ func (c *Client) fetchToken(ctx context.Context) error {
 	return nil
 }
 
-func (c *Client) ensureToken(ctx context.Context) error {
+// ensureToken refreshes the OAuth2 token if it has expired. Safe for
+// concurrent use — only one goroutine will refresh at a time, and any
+// goroutines waiting on the mutex recheck the expiry before re-requesting.
+func (c *Client) ensureToken(ctx context.Context) (string, error) {
+	c.tokenMu.Lock()
+	defer c.tokenMu.Unlock()
 	if time.Now().Before(c.tokenExpiry) {
-		return nil
+		return c.accessToken, nil
 	}
-	return c.fetchToken(ctx)
+	if err := c.fetchToken(ctx); err != nil {
+		return "", err
+	}
+	return c.accessToken, nil
 }
 
 // baseURL returns the project-scoped API root, e.g. https://checkout.example.com/my-project.
@@ -127,7 +165,8 @@ func (c *Client) Delete(ctx context.Context, path string) error {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body interface{}, result interface{}, acceptStatus ...int) error {
-	if err := c.ensureToken(ctx); err != nil {
+	token, err := c.ensureToken(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -144,7 +183,7 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}, 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.accessToken)
+	req.Header.Set("Authorization", "Bearer "+token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

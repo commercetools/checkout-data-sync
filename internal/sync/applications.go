@@ -8,6 +8,19 @@ import (
 
 const appPageSize = 500
 
+// IndexApplications builds a key→application lookup map. Applications with an
+// empty key (shouldn't happen in practice, keys are required) are skipped.
+func IndexApplications(apps []Application) map[string]*Application {
+	byKey := make(map[string]*Application, len(apps))
+	for i := range apps {
+		a := &apps[i]
+		if a.Key != "" {
+			byKey[a.Key] = a
+		}
+	}
+	return byKey
+}
+
 // listAllApplications fetches every application from a project, paging as needed.
 func listAllApplications(ctx context.Context, c apiClient) ([]Application, error) {
 	var all []Application

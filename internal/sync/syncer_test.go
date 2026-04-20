@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/commercetools/checkout-data-sync/internal/config"
 	"github.com/commercetools/checkout-data-sync/internal/sync"
@@ -422,6 +424,8 @@ func TestSync_DryRun_CreateAll(t *testing.T) {
 	// Target handler: returns empty lists for listing calls, 404 for everything else.
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
 		default:
@@ -466,8 +470,8 @@ func TestSync_Force_CreateApplication(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key=") && r.Method == http.MethodGet:
-			notFoundResp(w)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
 		case strings.Contains(r.URL.Path, "/applications") && r.Method == http.MethodPost:
 			created = true
 			jsonResp(w, http.StatusCreated, createdApp)
@@ -514,8 +518,8 @@ func TestSync_Force_UpdateApplication(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key=") && r.Method == http.MethodGet:
-			jsonResp(w, http.StatusOK, tgtApp)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/applications/tgt-app-1") && r.Method == http.MethodPost:
 			updated = true
 			tgtApp.Version = 3
@@ -555,11 +559,11 @@ func TestSync_Force_SkipsApplicationWhenUpToDate(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key=") && r.Method == http.MethodGet:
-			// Return identical application.
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			// Return identical application so syncer finds no diffs.
 			tgtApp := app
 			tgtApp.ID = "tgt-id"
-			jsonResp(w, http.StatusOK, tgtApp)
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/applications") && r.Method == http.MethodPost:
 			postCalled = true
 			jsonResp(w, http.StatusOK, app)
@@ -607,8 +611,8 @@ func TestSync_Force_CreatePaymentIntegration_WithDeploymentMapping(t *testing.T)
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key=") && r.Method == http.MethodGet:
-			jsonResp(w, http.StatusOK, tgtApp)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			// Return empty list so the new pre-fetch logic finds no existing PIs.
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
@@ -702,8 +706,8 @@ func TestSync_MissingDeploymentMapping_SkipsWithError(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key="):
-			jsonResp(w, http.StatusOK, tgtApp)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			// Return empty list for the pre-fetch step.
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
@@ -748,6 +752,8 @@ func TestSync_OutputContainsSummary(t *testing.T) {
 	})
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
 		default:
@@ -875,8 +881,8 @@ func TestSync_Force_KeyChanged_UsesSetKey(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key="):
-			jsonResp(w, http.StatusOK, tgtApp)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			// Return the target PI with the old key.
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 1, Total: 1, Results: []sync.PaymentIntegration{tgtPI}})
@@ -920,6 +926,78 @@ func TestSync_Force_KeyChanged_UsesSetKey(t *testing.T) {
 	}
 }
 
+// TestSync_Force_ParallelCreates verifies that multiple application creates
+// execute concurrently rather than sequentially. Each create handler sleeps for
+// a fixed duration; wall-clock time must be closer to one hold than N×hold.
+func TestSync_Force_ParallelCreates(t *testing.T) {
+	const numApps = 8
+	const holdTime = 80 * time.Millisecond
+
+	srcApps := make([]sync.Application, numApps)
+	for i := 0; i < numApps; i++ {
+		srcApps[i] = makeApp(i+1, i+1, 1)
+	}
+
+	var inFlight int32
+	var maxInFlight int32
+
+	srcHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/src/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: numApps, Total: numApps, Results: srcApps})
+		case strings.Contains(r.URL.Path, "/src/payment-integrations"):
+			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
+		default:
+			notFoundResp(w)
+		}
+	})
+
+	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 0, Total: 0})
+		case strings.Contains(r.URL.Path, "/applications") && r.Method == http.MethodPost:
+			// Track peak concurrency while handler is held.
+			cur := atomic.AddInt32(&inFlight, 1)
+			for {
+				m := atomic.LoadInt32(&maxInFlight)
+				if cur <= m || atomic.CompareAndSwapInt32(&maxInFlight, m, cur) {
+					break
+				}
+			}
+			time.Sleep(holdTime)
+			atomic.AddInt32(&inFlight, -1)
+			var draft sync.ApplicationDraft
+			_ = json.NewDecoder(r.Body).Decode(&draft)
+			jsonResp(w, http.StatusCreated, sync.Application{ID: "tgt-" + draft.Key, Key: draft.Key, Version: 1})
+		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 0, Total: 0})
+		default:
+			notFoundResp(w)
+		}
+	})
+
+	s, _ := buildSyncer(t, srcHandler, tgtHandler)
+
+	start := time.Now()
+	if err := s.Sync(context.Background(), true /* force */); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	elapsed := time.Since(start)
+
+	// Sequential execution would take numApps × holdTime. Allow a generous
+	// ceiling of half that (the pool should be wider than 2).
+	sequential := time.Duration(numApps) * holdTime
+	if elapsed > sequential/2 {
+		t.Errorf("sync took %v with hold %v × %d apps; expected concurrent execution to finish well under %v",
+			elapsed, holdTime, numApps, sequential/2)
+	}
+	// Peak concurrency must exceed 1 to prove the pool actually parallelised work.
+	if atomic.LoadInt32(&maxInFlight) < 2 {
+		t.Errorf("maxInFlight = %d; expected > 1 to prove concurrent execution", maxInFlight)
+	}
+}
+
 func TestSync_DryRun_KeyChanged_ShowsUpdate(t *testing.T) {
 	srcApp := makeApp(1, 1, 1)
 	tgtApp := srcApp
@@ -947,8 +1025,8 @@ func TestSync_DryRun_KeyChanged_ShowsUpdate(t *testing.T) {
 
 	tgtHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.Contains(r.URL.Path, "/applications/key="):
-			jsonResp(w, http.StatusOK, tgtApp)
+		case strings.HasSuffix(r.URL.Path, "/applications") && r.Method == http.MethodGet:
+			jsonResp(w, http.StatusOK, sync.ApplicationsPage{Count: 1, Total: 1, Results: []sync.Application{tgtApp}})
 		case strings.Contains(r.URL.Path, "/payment-integrations") && r.Method == http.MethodGet:
 			jsonResp(w, http.StatusOK, sync.PaymentIntegrationsPage{Count: 1, Total: 1, Results: []sync.PaymentIntegration{tgtPI}})
 		default:
