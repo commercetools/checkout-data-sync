@@ -164,25 +164,6 @@ func TestPost_Created(t *testing.T) {
 	}
 }
 
-func TestDelete_Success(t *testing.T) {
-	authSrv := httptest.NewServer(http.HandlerFunc(tokenHandler))
-	defer authSrv.Close()
-
-	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodDelete {
-			http.Error(w, "wrong method", http.StatusMethodNotAllowed)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer apiSrv.Close()
-
-	c := makeClient(t, authSrv.URL, apiSrv.URL)
-	if err := c.Delete(context.Background(), "/applications/123?version=1"); err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-}
-
 func TestGet_CtErrorMessage(t *testing.T) {
 	authSrv := httptest.NewServer(http.HandlerFunc(tokenHandler))
 	defer authSrv.Close()

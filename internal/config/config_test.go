@@ -139,3 +139,135 @@ func writeTempConfig(t *testing.T, content string) string {
 	}
 	return path
 }
+
+// envVars holds the full set of variables LoadFromEnv consumes. Tests use
+// setEnv to apply a map and t.Cleanup to unset, isolating each test from
+// any ambient environment.
+var envVars = []string{
+	"SOURCE_PROJECT_KEY", "SOURCE_CLIENT_ID", "SOURCE_CLIENT_SECRET",
+	"SOURCE_AUTH_URL", "SOURCE_CHECKOUT_API_URL", "SOURCE_API_URL", "SOURCE_SCOPES",
+	"TARGET_PROJECT_KEY", "TARGET_CLIENT_ID", "TARGET_CLIENT_SECRET",
+	"TARGET_AUTH_URL", "TARGET_CHECKOUT_API_URL", "TARGET_API_URL", "TARGET_SCOPES",
+	"DEPLOYMENT_MAPPING",
+}
+
+func setEnv(t *testing.T, vars map[string]string) {
+	t.Helper()
+	for _, k := range envVars {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	for k, v := range vars {
+		t.Setenv(k, v)
+	}
+}
+
+func validEnv() map[string]string {
+	return map[string]string{
+		"SOURCE_PROJECT_KEY":      "src-project",
+		"SOURCE_CLIENT_ID":        "src-client-id",
+		"SOURCE_CLIENT_SECRET":    "src-secret",
+		"SOURCE_AUTH_URL":         "https://auth.europe-west1.gcp.commercetools.com/oauth/token",
+		"SOURCE_CHECKOUT_API_URL": "https://checkout.europe-west1.gcp.commercetools.com",
+		"SOURCE_SCOPES":           "manage_project",
+		"TARGET_PROJECT_KEY":      "tgt-project",
+		"TARGET_CLIENT_ID":        "tgt-client-id",
+		"TARGET_CLIENT_SECRET":    "tgt-secret",
+		"TARGET_AUTH_URL":         "https://auth.eu-central-1.aws.commercetools.com/oauth/token",
+		"TARGET_CHECKOUT_API_URL": "https://checkout.eu-central-1.aws.commercetools.com",
+	}
+}
+
+func TestLoadFromEnv_Valid(t *testing.T) {
+	env := validEnv()
+	env["DEPLOYMENT_MAPPING"] = `{"source-uuid":"target-uuid"}`
+	setEnv(t, env)
+
+	cfg, err := config.LoadFromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Source.ProjectKey != "src-project" {
+		t.Errorf("source.project_key = %q, want %q", cfg.Source.ProjectKey, "src-project")
+	}
+	if cfg.Source.Scopes != "manage_project" {
+		t.Errorf("source.scopes = %q, want %q", cfg.Source.Scopes, "manage_project")
+	}
+	if cfg.Target.CheckoutAPIURL != "https://checkout.eu-central-1.aws.commercetools.com" {
+		t.Errorf("target.checkout_api_url = %q", cfg.Target.CheckoutAPIURL)
+	}
+	if cfg.DeploymentMapping["source-uuid"] != "target-uuid" {
+		t.Errorf("deployment_mapping not parsed, got %v", cfg.DeploymentMapping)
+	}
+}
+
+func TestLoadFromEnv_DeploymentMappingDefaultsToEmpty(t *testing.T) {
+	setEnv(t, validEnv())
+
+	cfg, err := config.LoadFromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.DeploymentMapping == nil {
+		t.Error("deployment_mapping should not be nil when env var unset")
+	}
+	if len(cfg.DeploymentMapping) != 0 {
+		t.Errorf("deployment_mapping should be empty, got %v", cfg.DeploymentMapping)
+	}
+}
+
+func TestLoadFromEnv_MissingRequired(t *testing.T) {
+	cases := []string{
+		"SOURCE_PROJECT_KEY",
+		"SOURCE_CLIENT_ID",
+		"SOURCE_CLIENT_SECRET",
+		"SOURCE_AUTH_URL",
+		"SOURCE_CHECKOUT_API_URL",
+		"TARGET_PROJECT_KEY",
+		"TARGET_CHECKOUT_API_URL",
+	}
+	for _, missing := range cases {
+		t.Run(missing, func(t *testing.T) {
+			env := validEnv()
+			delete(env, missing)
+			setEnv(t, env)
+
+			if _, err := config.LoadFromEnv(); err == nil {
+				t.Fatalf("expected error when %s is unset", missing)
+			}
+		})
+	}
+}
+
+func TestLoadFromEnv_InvalidDeploymentMapping(t *testing.T) {
+	env := validEnv()
+	env["DEPLOYMENT_MAPPING"] = "not-json"
+	setEnv(t, env)
+
+	if _, err := config.LoadFromEnv(); err == nil {
+		t.Fatal("expected error for invalid DEPLOYMENT_MAPPING JSON")
+	}
+}
+
+func TestLoadFromEnv_DeploymentMappingMultipleEntries(t *testing.T) {
+	env := validEnv()
+	env["DEPLOYMENT_MAPPING"] = `{"source-deployment-uuid":"target-deployment-uuid", "source2": "source3"}`
+	setEnv(t, env)
+
+	cfg, err := config.LoadFromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := map[string]string{
+		"source-deployment-uuid": "target-deployment-uuid",
+		"source2":                "source3",
+	}
+	if len(cfg.DeploymentMapping) != len(want) {
+		t.Fatalf("deployment_mapping size = %d, want %d (got %v)", len(cfg.DeploymentMapping), len(want), cfg.DeploymentMapping)
+	}
+	for k, v := range want {
+		if got := cfg.DeploymentMapping[k]; got != v {
+			t.Errorf("deployment_mapping[%q] = %q, want %q", k, got, v)
+		}
+	}
+}

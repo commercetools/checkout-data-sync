@@ -25,7 +25,6 @@ const defaultConcurrency = 16
 type apiClient interface {
 	Get(ctx context.Context, path string, result interface{}) error
 	Post(ctx context.Context, path string, body interface{}, result interface{}) error
-	Delete(ctx context.Context, path string) error
 }
 
 type Syncer struct {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -14,7 +15,6 @@ type ProjectConfig struct {
 	ClientSecret   string `yaml:"client_secret"`
 	AuthURL        string `yaml:"auth_url"`
 	CheckoutAPIURL string `yaml:"checkout_api_url"`
-	APIURL         string `yaml:"api_url"`
 	Scopes         string `yaml:"scopes"`
 }
 
@@ -44,6 +44,42 @@ func Load(path string) (*Config, error) {
 	return &cfg, cfg.validate()
 }
 
+// LoadFromEnv builds a Config from environment variables. It reads, per
+// project, the variables prefixed with SOURCE_ and TARGET_:
+//
+//	PROJECT_KEY, CLIENT_ID, CLIENT_SECRET, AUTH_URL, CHECKOUT_API_URL,
+//	API_URL (optional), SCOPES (optional)
+//
+// DEPLOYMENT_MAPPING, if set, must be a JSON object mapping source
+// deployment UUIDs to target deployment UUIDs, e.g.
+// `{"src-uuid":"tgt-uuid"}`.
+func LoadFromEnv() (*Config, error) {
+	cfg := &Config{
+		Source:            projectFromEnv("SOURCE_"),
+		Target:            projectFromEnv("TARGET_"),
+		DeploymentMapping: make(map[string]string),
+	}
+
+	if raw := os.Getenv("DEPLOYMENT_MAPPING"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg.DeploymentMapping); err != nil {
+			return nil, fmt.Errorf("parsing DEPLOYMENT_MAPPING as JSON: %w", err)
+		}
+	}
+
+	return cfg, cfg.validate()
+}
+
+func projectFromEnv(prefix string) ProjectConfig {
+	return ProjectConfig{
+		ProjectKey:     os.Getenv(prefix + "PROJECT_KEY"),
+		ClientID:       os.Getenv(prefix + "CLIENT_ID"),
+		ClientSecret:   os.Getenv(prefix + "CLIENT_SECRET"),
+		AuthURL:        os.Getenv(prefix + "AUTH_URL"),
+		CheckoutAPIURL: os.Getenv(prefix + "CHECKOUT_API_URL"),
+		Scopes:         os.Getenv(prefix + "SCOPES"),
+	}
+}
+
 func (c *Config) validate() error {
 	for _, e := range []struct {
 		name string
@@ -66,7 +102,7 @@ func (c *Config) validate() error {
 			return fmt.Errorf("%s.auth_url is required", e.name)
 		}
 		if p.CheckoutAPIURL == "" {
-			return fmt.Errorf("%s: checkout_api_url (or api_url) is required", e.name)
+			return fmt.Errorf("%s: checkout_api_url is required", e.name)
 		}
 	}
 	return nil

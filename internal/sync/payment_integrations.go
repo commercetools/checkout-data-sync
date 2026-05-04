@@ -32,18 +32,6 @@ func listAllPaymentIntegrations(ctx context.Context, c apiClient) ([]PaymentInte
 	return all, nil
 }
 
-// getPaymentIntegrationByKey fetches a single payment integration by key, returning nil if not found.
-func getPaymentIntegrationByKey(ctx context.Context, c apiClient, key string) (*PaymentIntegration, error) {
-	var pi PaymentIntegration
-	if err := c.Get(ctx, "/payment-integrations/key="+key, &pi); err != nil {
-		if isNotFound(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &pi, nil
-}
-
 // createPaymentIntegration creates a new payment integration.
 func createPaymentIntegration(ctx context.Context, c apiClient, draft PaymentIntegrationDraft) (*PaymentIntegration, error) {
 	var pi PaymentIntegration

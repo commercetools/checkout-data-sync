@@ -167,11 +167,6 @@ func (c *Client) Post(ctx context.Context, path string, reqBody interface{}, res
 	return c.do(ctx, http.MethodPost, path, reqBody, result, http.StatusOK, http.StatusCreated)
 }
 
-// Delete performs a DELETE.
-func (c *Client) Delete(ctx context.Context, path string) error {
-	return c.do(ctx, http.MethodDelete, path, nil, nil, http.StatusOK, http.StatusNoContent)
-}
-
 func (c *Client) do(ctx context.Context, method, path string, body interface{}, result interface{}, acceptStatus ...int) error {
 	token, err := c.ensureToken(ctx)
 	if err != nil {

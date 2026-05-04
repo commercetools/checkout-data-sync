@@ -81,13 +81,36 @@ Applications are synced first because Payment Integrations reference them by ID.
 
 ```
 usage: checkout-data-sync
- -c, --config <path>   Path to config file (default: config.yml)
+ -c, --config <path>   Path to config file. When omitted, configuration
+                       is read from environment variables (see below).
  -f, --full            Execute the migration. Omit to perform a dry-run
                        instead (shows what would be created or updated,
                        without making any changes).
 ```
 
 By default the tool runs in **dry-run** mode: it compares source and target resources and prints a plan without writing anything. Pass `-f` to execute the migration.
+
+#### Configuring via environment variables
+
+When `-c` is not provided, the tool reads configuration from the environment. Each YAML field maps to an env var prefixed with `SOURCE_` or `TARGET_`:
+
+| YAML field         | Env var (per project)                          | Required |
+|--------------------|------------------------------------------------|----------|
+| `project_key`      | `SOURCE_PROJECT_KEY` / `TARGET_PROJECT_KEY`     | yes      |
+| `client_id`        | `SOURCE_CLIENT_ID` / `TARGET_CLIENT_ID`         | yes      |
+| `client_secret`    | `SOURCE_CLIENT_SECRET` / `TARGET_CLIENT_SECRET` | yes      |
+| `auth_url`         | `SOURCE_AUTH_URL` / `TARGET_AUTH_URL`           | yes      |
+| `checkout_api_url` | `SOURCE_CHECKOUT_API_URL` / `TARGET_CHECKOUT_API_URL` | yes |
+| `api_url`          | `SOURCE_API_URL` / `TARGET_API_URL`             | no       |
+| `scopes`           | `SOURCE_SCOPES` / `TARGET_SCOPES`               | no       |
+
+`DEPLOYMENT_MAPPING` is read as a JSON object, e.g.:
+
+```bash
+export DEPLOYMENT_MAPPING='{"source-deployment-uuid":"target-deployment-uuid"}'
+```
+
+If any required variable is missing, the tool exits with an error.
 
 #### Running the Docker Image
 
@@ -109,7 +132,9 @@ docker run --rm \
 
 ### Examples
 
-- To perform a dry-run (default):
+#### With a config file
+
+- Dry-run (default), mounting `config.yml` into the container:
   ```bash
   docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-data-sync
   ```
@@ -137,24 +162,65 @@ docker run --rm \
   Payment integrations: 1 to create, 1 to update, 1 skipped/errors
   ```
 
-- To execute the migration:
+- Execute the migration:
   ```bash
   docker run --rm -v $(pwd)/config.yml:/app/config.yml checkout-data-sync -f
   ```
 
-- To use a config file at a custom path:
+- Use a config file at a custom path:
   ```bash
   docker run --rm \
     -v $(pwd)/staging.yml:/app/staging.yml \
     checkout-data-sync -c /app/staging.yml -f
   ```
 
-- To build and run without Docker:
+#### With environment variables
+
+Copy `.env.example` to `.env`, fill in the values, then pass it to Docker via `--env-file`. Omit `-c` so the binary reads from the environment.
+
+> **Note:** with `--env-file`, Docker does **not** strip surrounding quotes — write `DEPLOYMENT_MAPPING={"src":"tgt"}` (no surrounding `'…'`). When `source`-ing the file in a shell, the surrounding single quotes shown in `.env.example` are correct.
+
+- Dry-run:
   ```bash
-  go build -o checkout-data-sync .
-  ./checkout-data-sync -c config.yml        # dry-run
-  ./checkout-data-sync -c config.yml -f     # execute
+  docker run --rm --env-file .env checkout-data-sync
   ```
+
+- Execute the migration:
+  ```bash
+  docker run --rm --env-file .env checkout-data-sync -f
+  ```
+
+- Pass variables individually instead of `--env-file`:
+  ```bash
+  docker run --rm \
+    -e SOURCE_PROJECT_KEY=src-project \
+    -e SOURCE_CLIENT_ID=... \
+    -e SOURCE_CLIENT_SECRET=... \
+    -e SOURCE_AUTH_URL=https://auth.europe-west1.gcp.commercetools.com/oauth/token \
+    -e SOURCE_CHECKOUT_API_URL=https://checkout.europe-west1.gcp.commercetools.com \
+    -e TARGET_PROJECT_KEY=tgt-project \
+    -e TARGET_CLIENT_ID=... \
+    -e TARGET_CLIENT_SECRET=... \
+    -e TARGET_AUTH_URL=https://auth.eu-central-1.aws.commercetools.com/oauth/token \
+    -e TARGET_CHECKOUT_API_URL=https://checkout.eu-central-1.aws.commercetools.com \
+    -e DEPLOYMENT_MAPPING='{"source-deployment-uuid":"target-deployment-uuid"}' \
+    checkout-data-sync -f
+  ```
+
+#### Without Docker
+
+```bash
+go build -o checkout-data-sync .
+
+# config-file mode
+./checkout-data-sync -c config.yml        # dry-run
+./checkout-data-sync -c config.yml -f     # execute
+
+# env-var mode (requires SOURCE_*, TARGET_* exported in the shell)
+set -a; source .env; set +a
+./checkout-data-sync                      # dry-run
+./checkout-data-sync -f                   # execute
+```
 
 ### Sync Behaviour
 
