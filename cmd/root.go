@@ -25,12 +25,16 @@ var rootCmd = &cobra.Command{
 Without -f, runs in dry-run mode and prints what would be migrated.
 With -f, performs the actual migration of both applications and payment-integrations.
 
+When -c is omitted, configuration is read from environment variables
+(SOURCE_*, TARGET_*, DEPLOYMENT_MAPPING) instead of a YAML file.
+
 Example:
-  checkout-data-sync -c config.yml        # dry-run
-  checkout-data-sync -c config.yml -f     # execute migration`,
+  checkout-data-sync -c config.yml        # dry-run, file-based config
+  checkout-data-sync -c config.yml -f     # execute migration
+  checkout-data-sync -f                   # execute, env-var config`,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cfg, err := config.Load(configFile)
+		cfg, err := loadConfig()
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
@@ -50,8 +54,17 @@ Example:
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "config.yml", "Path to config file")
+	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "Path to config file (omit to read config from environment variables)")
 	rootCmd.Flags().BoolVarP(&full, "full", "f", false, "Execute migration (omit for dry-run)")
+}
+
+// loadConfig picks the config source: a YAML file when -c is provided,
+// otherwise environment variables.
+func loadConfig() (*config.Config, error) {
+	if configFile != "" {
+		return config.Load(configFile)
+	}
+	return config.LoadFromEnv()
 }
 
 // Execute runs the CLI.
