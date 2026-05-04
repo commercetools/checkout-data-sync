@@ -7,12 +7,14 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/commercetools/checkout-data-sync/internal/client"
 )
 
 const piPageSize = 500
 
 // listAllPaymentIntegrations fetches every payment integration from a project.
-func listAllPaymentIntegrations(ctx context.Context, c apiClient) ([]PaymentIntegration, error) {
+func listAllPaymentIntegrations(ctx context.Context, c *client.Client) ([]PaymentIntegration, error) {
 	var all []PaymentIntegration
 	for offset := 0; ; {
 		var page PaymentIntegrationsPage
@@ -33,7 +35,7 @@ func listAllPaymentIntegrations(ctx context.Context, c apiClient) ([]PaymentInte
 }
 
 // createPaymentIntegration creates a new payment integration.
-func createPaymentIntegration(ctx context.Context, c apiClient, draft PaymentIntegrationDraft) (*PaymentIntegration, error) {
+func createPaymentIntegration(ctx context.Context, c *client.Client, draft PaymentIntegrationDraft) (*PaymentIntegration, error) {
 	var pi PaymentIntegration
 	if err := c.Post(ctx, "/payment-integrations", draft, &pi); err != nil {
 		return nil, fmt.Errorf("creating payment integration %q: %w", draft.Key, err)
@@ -42,7 +44,7 @@ func createPaymentIntegration(ctx context.Context, c apiClient, draft PaymentInt
 }
 
 // updatePaymentIntegration applies update actions to an existing payment integration.
-func updatePaymentIntegration(ctx context.Context, c apiClient, id string, version int, actions []UpdateAction) (*PaymentIntegration, error) {
+func updatePaymentIntegration(ctx context.Context, c *client.Client, id string, version int, actions []UpdateAction) (*PaymentIntegration, error) {
 	req := UpdateRequest{Version: version, Actions: actions}
 	var pi PaymentIntegration
 	if err := c.Post(ctx, "/payment-integrations/"+id, req, &pi); err != nil {

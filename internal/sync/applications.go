@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+
+	"github.com/commercetools/checkout-data-sync/internal/client"
 )
 
 const appPageSize = 500
@@ -22,7 +24,7 @@ func IndexApplications(apps []Application) map[string]*Application {
 }
 
 // listAllApplications fetches every application from a project, paging as needed.
-func listAllApplications(ctx context.Context, c apiClient) ([]Application, error) {
+func listAllApplications(ctx context.Context, c *client.Client) ([]Application, error) {
 	var all []Application
 	for offset := 0; ; {
 		var page ApplicationsPage
@@ -43,7 +45,7 @@ func listAllApplications(ctx context.Context, c apiClient) ([]Application, error
 }
 
 // getApplicationByKey fetches a single application by key, returning nil if not found.
-func getApplicationByKey(ctx context.Context, c apiClient, key string) (*Application, error) {
+func getApplicationByKey(ctx context.Context, c *client.Client, key string) (*Application, error) {
 	var app Application
 	if err := c.Get(ctx, "/applications/key="+key, &app); err != nil {
 		// commercetools returns 404 when the resource doesn't exist.
@@ -56,7 +58,7 @@ func getApplicationByKey(ctx context.Context, c apiClient, key string) (*Applica
 }
 
 // createApplication creates a new application and returns the created resource.
-func createApplication(ctx context.Context, c apiClient, draft ApplicationDraft) (*Application, error) {
+func createApplication(ctx context.Context, c *client.Client, draft ApplicationDraft) (*Application, error) {
 	var app Application
 	if err := c.Post(ctx, "/applications", draft, &app); err != nil {
 		return nil, fmt.Errorf("creating application %q: %w", draft.Key, err)
@@ -65,7 +67,7 @@ func createApplication(ctx context.Context, c apiClient, draft ApplicationDraft)
 }
 
 // updateApplication applies a set of update actions to an existing application.
-func updateApplication(ctx context.Context, c apiClient, id string, version int, actions []UpdateAction) (*Application, error) {
+func updateApplication(ctx context.Context, c *client.Client, id string, version int, actions []UpdateAction) (*Application, error) {
 	req := UpdateRequest{Version: version, Actions: actions}
 	var app Application
 	if err := c.Post(ctx, "/applications/"+id, req, &app); err != nil {

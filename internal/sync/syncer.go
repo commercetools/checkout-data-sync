@@ -22,11 +22,6 @@ import (
 // throughput because the transport caps parallel connections.
 const defaultConcurrency = 16
 
-type apiClient interface {
-	Get(ctx context.Context, path string, result interface{}) error
-	Post(ctx context.Context, path string, body interface{}, result interface{}) error
-}
-
 type Syncer struct {
 	source      *client.Client
 	target      *client.Client
@@ -212,7 +207,7 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 		atomic.AddInt64(&updated, 1)
 	}
 
-	s.runInPool(srcApps, func(src Application) { run(src) })
+	runInPool(s.concurrency, srcApps, run)
 	_ = bar.Finish()
 
 	s.printf("\nApplications: %d to create, %d to update, %d skipped/errors\n\n",
@@ -224,47 +219,28 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 	return appIDMap, nil
 }
 
-// runInPoolStream runs fn for each item received on in, with at most
-// concurrency workers active at once. Workers start immediately, so the
-// producer can feed items as they become available (enabling a
-// list → plan → execute pipeline rather than full materialisation first).
-// Returns only after in is closed and every item has been processed.
-func runInPoolStream[T any](concurrency int, in <-chan T, fn func(T)) {
+// runInPool runs fn for each item with at most concurrency workers active at
+// once. Returns after every item has been processed.
+func runInPool[T any](concurrency int, items []T, fn func(T)) {
 	if concurrency < 1 {
 		concurrency = 1
 	}
+	ch := make(chan T)
 	var wg sync.WaitGroup
 	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for item := range in {
+			for item := range ch {
 				fn(item)
 			}
 		}()
 	}
+	for i := range items {
+		ch <- items[i]
+	}
+	close(ch)
 	wg.Wait()
-}
-
-// runInPool is a convenience wrapper over runInPoolStream for callers that
-// already hold the full slice in memory.
-func runInPool[T any](concurrency int, items []T, fn func(T)) {
-	ch := make(chan T, concurrency)
-	go func() {
-		defer close(ch)
-		for i := range items {
-			ch <- items[i]
-		}
-	}()
-	runInPoolStream(concurrency, ch, fn)
-}
-
-func (s *Syncer) runInPool(apps []Application, fn func(Application)) {
-	runInPool(s.concurrency, apps, fn)
-}
-
-func (s *Syncer) runPIsInPool(pis []PaymentIntegration, fn func(PaymentIntegration)) {
-	runInPool(s.concurrency, pis, fn)
 }
 
 // syncPaymentIntegrations fetches source payment integrations, translates IDs, and
@@ -405,7 +381,7 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 		atomic.AddInt64(&updated, 1)
 	}
 
-	s.runPIsInPool(srcPIs, func(src PaymentIntegration) { run(src) })
+	runInPool(s.concurrency, srcPIs, run)
 	_ = bar.Finish()
 
 	s.printf("\nPayment integrations: %d to create, %d to update, %d skipped/errors\n\n",
@@ -512,8 +488,8 @@ type progressBar interface {
 // noopBar is used when progress rendering is disabled (non-TTY, tests, dry-run).
 type noopBar struct{}
 
-func (noopBar) Add(int) error  { return nil }
-func (noopBar) Finish() error  { return nil }
+func (noopBar) Add(int) error { return nil }
+func (noopBar) Finish() error { return nil }
 
 // newPhaseBar returns a progress bar for an execution phase, or a no-op bar
 // when s.progressOut is nil. The bar is written to s.progressOut (typically
