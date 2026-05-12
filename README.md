@@ -10,6 +10,7 @@
 - [Prerequisites](#prerequisites)
 - [Usage](#usage)
   - [Running the Docker Image](#running-the-docker-image)
+    - [Pull](#pull)
     - [Build](#build)
     - [Run](#run)
 - [Examples](#examples)
@@ -46,10 +47,8 @@ Applications are synced first because Payment Integrations reference them by ID.
     project_key: "source-project-key"
     client_id: "sourceClientId"
     client_secret: "sourceClientSecret"
-    # OAuth token endpoint (Composable Commerce), not the Checkout API host.
     auth_url: "https://auth.europe-west1.gcp.commercetools.com/oauth/token"
     checkout_api_url: "https://checkout.europe-west1.gcp.commercetools.com"
-    # Optional: space-separated OAuth scopes. Omit to use the API client's default scopes.
     scopes: "manage_project"
 
   target:
@@ -101,7 +100,6 @@ When `-c` is not provided, the tool reads configuration from the environment. Ea
 | `client_secret`    | `SOURCE_CLIENT_SECRET` / `TARGET_CLIENT_SECRET` | yes      |
 | `auth_url`         | `SOURCE_AUTH_URL` / `TARGET_AUTH_URL`           | yes      |
 | `checkout_api_url` | `SOURCE_CHECKOUT_API_URL` / `TARGET_CHECKOUT_API_URL` | yes |
-| `api_url`          | `SOURCE_API_URL` / `TARGET_API_URL`             | no       |
 | `scopes`           | `SOURCE_SCOPES` / `TARGET_SCOPES`               | no       |
 
 `DEPLOYMENT_MAPPING` is read as a JSON object, e.g.:
@@ -114,7 +112,17 @@ If any required variable is missing, the tool exits with an error.
 
 #### Running the Docker Image
 
+##### Pull
+
+The published image is hosted on Google Container Registry:
+
+```bash
+docker pull gcr.io/ct-images/checkout/data-sync:latest
+```
+
 ##### Build
+
+Alternatively, build the image locally from source:
 
 ```bash
 docker build -t checkout-data-sync .
