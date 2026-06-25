@@ -41,10 +41,7 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parsing YAML: %w", err)
 	}
 
-	if cfg.DeploymentMapping == nil {
-		cfg.DeploymentMapping = make(map[string]string)
-	}
-
+	cfg.normalize()
 	return &cfg, cfg.validate()
 }
 
@@ -52,16 +49,17 @@ func Load(path string) (*Config, error) {
 // project, the variables prefixed with SOURCE_ and TARGET_:
 //
 //	PROJECT_KEY, CLIENT_ID, CLIENT_SECRET, AUTH_URL, CHECKOUT_API_URL,
-//	API_URL (optional), SCOPES (optional)
+//	SCOPES (optional)
 //
 // DEPLOYMENT_MAPPING, if set, must be a JSON object mapping source
-// deployment UUIDs to target deployment UUIDs, e.g.
-// `{"src-uuid":"tgt-uuid"}`.
+// deployment UUIDs to target deployment UUIDs, e.g. `{"src-uuid":"tgt-uuid"}`.
+//
+// APPLICATIONS, if set, must be a comma-separated list of application keys to
+// migrate, e.g. `my-app,payment-only-app`. When unset all applications are migrated.
 func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
-		Source:            projectFromEnv("SOURCE_"),
-		Target:            projectFromEnv("TARGET_"),
-		DeploymentMapping: make(map[string]string),
+		Source: projectFromEnv("SOURCE_"),
+		Target: projectFromEnv("TARGET_"),
 	}
 
 	if raw := os.Getenv("DEPLOYMENT_MAPPING"); raw != "" {
@@ -78,7 +76,19 @@ func LoadFromEnv() (*Config, error) {
 		}
 	}
 
+	cfg.normalize()
 	return cfg, cfg.validate()
+}
+
+// normalize ensures optional collection fields are never nil so callers can
+// range over them without nil checks.
+func (c *Config) normalize() {
+	if c.DeploymentMapping == nil {
+		c.DeploymentMapping = make(map[string]string)
+	}
+	if c.Applications == nil {
+		c.Applications = []string{}
+	}
 }
 
 func projectFromEnv(prefix string) ProjectConfig {
