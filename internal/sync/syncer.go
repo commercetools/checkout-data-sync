@@ -128,6 +128,21 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 	}
 	s.printf("Found %d application(s) in source project %q\n\n", len(srcApps), s.cfg.Source.ProjectKey)
 
+	if len(s.cfg.Applications) > 0 {
+		allowlist := make(map[string]struct{}, len(s.cfg.Applications))
+		for _, key := range s.cfg.Applications {
+			allowlist[key] = struct{}{}
+		}
+		filtered := srcApps[:0]
+		for _, app := range srcApps {
+			if _, ok := allowlist[app.Key]; ok {
+				filtered = append(filtered, app)
+			}
+		}
+		srcApps = filtered
+		s.printf("Filtering to %d application(s) per config: %v\n\n", len(srcApps), s.cfg.Applications)
+	}
+
 	tgtByKey := IndexApplications(tgtApps)
 
 	appIDMap := make(map[string]string, len(srcApps))
@@ -276,6 +291,17 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 		return fmt.Errorf("fetching target payment integrations: %w", tgtErr)
 	}
 	s.printf("Found %d payment integration(s) in source project %q\n\n", len(srcPIs), s.cfg.Source.ProjectKey)
+
+	if len(s.cfg.Applications) > 0 {
+		filtered := srcPIs[:0]
+		for _, pi := range srcPIs {
+			if _, ok := appIDMap[pi.Application.ID]; ok {
+				filtered = append(filtered, pi)
+			}
+		}
+		s.printf("Filtering to %d payment integration(s) belonging to selected applications\n\n", len(filtered))
+		srcPIs = filtered
+	}
 
 	tgtByKey, tgtByName := IndexPaymentIntegrations(allTgtPIs)
 

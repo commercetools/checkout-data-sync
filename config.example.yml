@@ -16,6 +16,13 @@ target:
   checkout_api_url: "https://checkout.eu-central-1.aws.commercetools.com"
   scopes: ""
 
+# Optional: restrict migration to specific application keys.
+# When omitted (or empty), all source applications are migrated.
+# Their payment integrations are migrated automatically alongside them.
+# applications:
+#   - my-checkout-app
+#   - payment-only-app
+
 # Map source connector deployment UUIDs to target deployment UUIDs when IDs differ between clouds.
 # deployment_mapping:
 #   "source-deployment-uuid": "target-deployment-uuid"

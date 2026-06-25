@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -23,6 +24,9 @@ type Config struct {
 	Source            ProjectConfig     `yaml:"source"`
 	Target            ProjectConfig     `yaml:"target"`
 	DeploymentMapping map[string]string `yaml:"deployment_mapping"`
+	// Applications is an optional allowlist of application keys to migrate.
+	// When empty, all source applications are migrated.
+	Applications []string `yaml:"applications"`
 }
 
 // Load reads and parses the YAML config file at path.
@@ -63,6 +67,14 @@ func LoadFromEnv() (*Config, error) {
 	if raw := os.Getenv("DEPLOYMENT_MAPPING"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &cfg.DeploymentMapping); err != nil {
 			return nil, fmt.Errorf("parsing DEPLOYMENT_MAPPING as JSON: %w", err)
+		}
+	}
+
+	if raw := os.Getenv("APPLICATIONS"); raw != "" {
+		for _, key := range strings.Split(raw, ",") {
+			if key = strings.TrimSpace(key); key != "" {
+				cfg.Applications = append(cfg.Applications, key)
+			}
 		}
 	}
 
