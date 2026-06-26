@@ -126,8 +126,6 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 	if tgtErr != nil {
 		return nil, fmt.Errorf("fetching target applications: %w", tgtErr)
 	}
-	s.printf("Found %d application(s) in source project %q\n\n", len(srcApps), s.cfg.Source.ProjectKey)
-
 	if len(s.cfg.Applications) > 0 {
 		allowlist := make(map[string]struct{}, len(s.cfg.Applications))
 		for _, key := range s.cfg.Applications {
@@ -140,7 +138,10 @@ func (s *Syncer) syncApplications(ctx context.Context, full bool) (map[string]st
 			}
 		}
 		srcApps = filtered
-		s.printf("Filtering to %d application(s) per config: %v\n\n", len(srcApps), s.cfg.Applications)
+		s.printf("Processing %d of %d application(s) from source project %q (filtered by config: %v)\n\n",
+			len(srcApps), len(allowlist), s.cfg.Source.ProjectKey, s.cfg.Applications)
+	} else {
+		s.printf("Processing %d application(s) from source project %q\n\n", len(srcApps), s.cfg.Source.ProjectKey)
 	}
 
 	tgtByKey := IndexApplications(tgtApps)
@@ -290,8 +291,6 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 	if tgtErr != nil {
 		return fmt.Errorf("fetching target payment integrations: %w", tgtErr)
 	}
-	s.printf("Found %d payment integration(s) in source project %q\n\n", len(srcPIs), s.cfg.Source.ProjectKey)
-
 	if len(s.cfg.Applications) > 0 {
 		filtered := srcPIs[:0]
 		for _, pi := range srcPIs {
@@ -299,8 +298,11 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 				filtered = append(filtered, pi)
 			}
 		}
-		s.printf("Filtering to %d payment integration(s) belonging to selected applications\n\n", len(filtered))
 		srcPIs = filtered
+		s.printf("Processing %d payment integration(s) from source project %q (belonging to selected applications)\n\n",
+			len(srcPIs), s.cfg.Source.ProjectKey)
+	} else {
+		s.printf("Processing %d payment integration(s) from source project %q\n\n", len(srcPIs), s.cfg.Source.ProjectKey)
 	}
 
 	tgtByKey, tgtByName := IndexPaymentIntegrations(allTgtPIs)
