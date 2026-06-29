@@ -162,6 +162,35 @@ type PaymentIntegrationsPage struct {
 	Results []PaymentIntegration `json:"results"`
 }
 
+// ---- Connect API — Deployment types ------------------------------------------
+
+// DeploymentRepository holds the GitHub repository URL and tag for a connector.
+type DeploymentRepository struct {
+	URL string `json:"url"`
+	Tag string `json:"tag"`
+}
+
+// DeploymentConnector is the connector embedded in a Deployment response.
+type DeploymentConnector struct {
+	Repository DeploymentRepository `json:"repository"`
+}
+
+// Deployment is a Connect API deployment resource.
+type Deployment struct {
+	ID        string              `json:"id"`
+	Connector DeploymentConnector `json:"connector"`
+	Status    string              `json:"status"`
+}
+
+// DeploymentsPage is the paged query response for deployments.
+type DeploymentsPage struct {
+	Limit   int          `json:"limit"`
+	Offset  int          `json:"offset"`
+	Count   int          `json:"count"`
+	Total   int          `json:"total"`
+	Results []Deployment `json:"results"`
+}
+
 // ---- Update helpers ----------------------------------------------------------
 
 // UpdateRequest is the versioned update body used by commercetools.

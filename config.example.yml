@@ -4,8 +4,10 @@ source:
   client_secret: ""
   # OAuth token endpoint (Composable Commerce), not the Checkout API host.
   auth_url: "https://auth.europe-west1.gcp.commercetools.com/oauth/token"
-  # Prefer explicit Checkout API host.
   checkout_api_url: "https://checkout.europe-west1.gcp.commercetools.com"
+  # connect_api_url is optional. When omitted it is derived from checkout_api_url
+  # by replacing "checkout." with "connect." — override only for non-standard hosts.
+  # connect_api_url: "https://connect.europe-west1.gcp.commercetools.com"
   scopes: ""
 
 target:
@@ -14,17 +16,19 @@ target:
   client_secret: ""
   auth_url: "https://auth.eu-central-1.aws.commercetools.com/oauth/token"
   checkout_api_url: "https://checkout.eu-central-1.aws.commercetools.com"
+  # connect_api_url: "https://connect.eu-central-1.aws.commercetools.com"
   scopes: ""
 
 # Optional: restrict migration to specific application keys.
 # When omitted (or empty), all source applications are migrated.
-# Their payment integrations are migrated automatically alongside them.
 # applications:
 #   - my-checkout-app
 #   - payment-only-app
 
-# Map source connector deployment UUIDs to target deployment UUIDs when IDs differ between clouds.
+# Optional: explicit connector deployment ID overrides.
+# Connector deployments are resolved automatically by matching repository URL+tag
+# across source and target Connect APIs. Add entries here only when auto-resolution
+# is ambiguous (multiple target deployments share the same repo URL+tag) or you
+# want to pin a specific target deployment regardless of the repo match.
 # deployment_mapping:
 #   "source-deployment-uuid": "target-deployment-uuid"
-deployment_mapping:
-  "source-deployment-uuid": "target-deployment-uuid"

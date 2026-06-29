@@ -157,9 +157,16 @@ func (c *Client) baseURL() string {
 	return strings.TrimRight(c.cfg.CheckoutAPIURL, "/") + "/" + c.cfg.ProjectKey
 }
 
-// Get performs a GET and decodes the JSON response into result.
+// Get performs a GET against the client's base URL and decodes the JSON response into result.
 func (c *Client) Get(ctx context.Context, path string, result interface{}) error {
 	return c.do(ctx, http.MethodGet, path, nil, result, http.StatusOK)
+}
+
+// GetURL performs a GET against a fully-qualified URL (bypassing the client's
+// base URL) and decodes the JSON response into result. Used for APIs on
+// different hosts that share the same auth token, e.g. the Connect API.
+func (c *Client) GetURL(ctx context.Context, fullURL string, result interface{}) error {
+	return c.doURL(ctx, http.MethodGet, fullURL, nil, result, http.StatusOK)
 }
 
 // Post performs a POST with a JSON body and decodes the response into result (may be nil).
@@ -168,6 +175,10 @@ func (c *Client) Post(ctx context.Context, path string, reqBody interface{}, res
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body interface{}, result interface{}, acceptStatus ...int) error {
+	return c.doURL(ctx, method, c.baseURL()+path, body, result, acceptStatus...)
+}
+
+func (c *Client) doURL(ctx context.Context, method, fullURL string, body interface{}, result interface{}, acceptStatus ...int) error {
 	token, err := c.ensureToken(ctx)
 	if err != nil {
 		return err
@@ -182,7 +193,7 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}, 
 		reqBody = bytes.NewReader(b)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL()+path, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, reqBody)
 	if err != nil {
 		return err
 	}
@@ -195,7 +206,7 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}, 
 	resp, err := c.http.Do(req)
 	if err != nil {
 		c.metrics.record(0, time.Since(start), true, 0)
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		return fmt.Errorf("%s %s: %w", method, fullURL, err)
 	}
 	defer resp.Body.Close()
 
@@ -217,5 +228,5 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}, 
 	if json.Unmarshal(respBody, &ctErr) == nil && ctErr.Message != "" {
 		msg = ctErr.Message
 	}
-	return &HTTPError{Method: method, Path: path, StatusCode: resp.StatusCode, Message: msg}
+	return &HTTPError{Method: method, Path: fullURL, StatusCode: resp.StatusCode, Message: msg}
 }

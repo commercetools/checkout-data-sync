@@ -16,7 +16,22 @@ type ProjectConfig struct {
 	ClientSecret   string `yaml:"client_secret"`
 	AuthURL        string `yaml:"auth_url"`
 	CheckoutAPIURL string `yaml:"checkout_api_url"`
-	Scopes         string `yaml:"scopes"`
+	// ConnectAPIURL is the base URL for the Connect API (deployments).
+	// When omitted, it is derived from CheckoutAPIURL by replacing the
+	// "checkout." host prefix with "connect." (e.g.
+	// https://checkout.eu-central-1.aws.escemo.com →
+	// https://connect.eu-central-1.aws.escemo.com).
+	ConnectAPIURL string `yaml:"connect_api_url"`
+	Scopes        string `yaml:"scopes"`
+}
+
+// EffectiveConnectAPIURL returns ConnectAPIURL if set, otherwise derives it
+// from CheckoutAPIURL by replacing the "checkout." prefix with "connect.".
+func (p ProjectConfig) EffectiveConnectAPIURL() string {
+	if p.ConnectAPIURL != "" {
+		return p.ConnectAPIURL
+	}
+	return strings.Replace(p.CheckoutAPIURL, "checkout.", "connect.", 1)
 }
 
 // Config is the root configuration.

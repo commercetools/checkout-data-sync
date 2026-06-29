@@ -259,6 +259,64 @@ func runInPool[T any](concurrency int, items []T, fn func(T)) {
 	wg.Wait()
 }
 
+// buildDeploymentMapping merges the config-supplied deployment_mapping with
+// auto-resolved entries derived by matching connector repository URL+tag across
+// the source and target Connect APIs.
+//
+// Config entries always win (explicit overrides auto-resolved). Only deployment
+// IDs referenced by source payment integrations are resolved, to avoid
+// unnecessary API calls.
+func (s *Syncer) buildDeploymentMapping(ctx context.Context, srcPIs []PaymentIntegration) (map[string]string, error) {
+	// Collect unique deployment IDs referenced by source PIs.
+	seen := make(map[string]struct{})
+	var ids []string
+	for _, pi := range srcPIs {
+		if pi.ConnectorDeployment != nil {
+			if _, ok := seen[pi.ConnectorDeployment.ID]; !ok {
+				seen[pi.ConnectorDeployment.ID] = struct{}{}
+				ids = append(ids, pi.ConnectorDeployment.ID)
+			}
+		}
+	}
+
+	if len(ids) == 0 {
+		return s.cfg.DeploymentMapping, nil
+	}
+
+	srcConnectURL := s.cfg.Source.EffectiveConnectAPIURL() + "/" + s.cfg.Source.ProjectKey + "/deployments"
+	tgtConnectURL := s.cfg.Target.EffectiveConnectAPIURL() + "/" + s.cfg.Target.ProjectKey + "/deployments"
+
+	// Determine how many of the referenced deployments are not covered by config.
+	uncovered := 0
+	for _, id := range ids {
+		if _, ok := s.cfg.DeploymentMapping[id]; !ok {
+			uncovered++
+		}
+	}
+	if uncovered > 0 {
+		s.printf("  No deployment mapping found in config for %d deployment(s) — switching to auto-detect mode via Connect API\n", uncovered)
+	}
+
+	mapping, autoResolved, err := resolveDeploymentMapping(
+		ctx,
+		s.source,
+		s.target,
+		srcConnectURL,
+		tgtConnectURL,
+		ids,
+		s.cfg.DeploymentMapping,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range autoResolved {
+		s.printf("  matched deployment %q → %q (repo: %s @ %s)\n", r.SourceID, r.TargetID, r.RepoURL, r.RepoTag)
+	}
+
+	return mapping, nil
+}
+
 // syncPaymentIntegrations fetches source payment integrations, translates IDs, and
 // creates/updates them in the target project using a bounded worker pool.
 func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDMap map[string]string) error {
@@ -305,6 +363,12 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 		s.printf("Processing %d payment integration(s) from source project %q\n\n", len(srcPIs), s.cfg.Source.ProjectKey)
 	}
 
+	deploymentMapping, err := s.buildDeploymentMapping(ctx, srcPIs)
+	if err != nil {
+		return fmt.Errorf("resolving deployment mapping: %w", err)
+	}
+	s.printf("\n")
+
 	tgtByKey, tgtByName := IndexPaymentIntegrations(allTgtPIs)
 
 	var errsMu sync.Mutex
@@ -341,28 +405,11 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 			}
 		}
 
-		// Require an explicit deployment mapping for any PI that references a
-		// connector deployment. The source deployment ID is cluster-specific and
-		// will not resolve in the target — skipping without a mapping would
-		// create a broken integration.
-		if src.ConnectorDeployment != nil {
-			if _, ok := s.cfg.DeploymentMapping[src.ConnectorDeployment.ID]; !ok {
-				errsMu.Lock()
-				errs = append(errs, fmt.Errorf(
-					"payment integration %q: connectorDeployment %q has no entry in deployment_mapping — "+
-						"add it under deployment_mapping in config.yml and retry",
-					key, src.ConnectorDeployment.ID))
-				errsMu.Unlock()
-				atomic.AddInt64(&skipped, 1)
-				return
-			}
-		}
-
 		// Match against target: exact key first, name fallback for key-change detection.
 		tgt, keyChanged := MatchTargetPI(key, src.Name, tgtByKey, tgtByName)
 
 		if tgt == nil {
-			draft := PaymentIntegrationDraftFrom(src, targetAppID, s.cfg.DeploymentMapping)
+			draft := PaymentIntegrationDraftFrom(src, targetAppID, deploymentMapping)
 			s.printf("  [CREATE] payment integration %q\n", key)
 			if force {
 				createdPI, cerr := createPaymentIntegration(ctx, s.target, draft)
@@ -385,7 +432,7 @@ func (s *Syncer) syncPaymentIntegrations(ctx context.Context, force bool, appIDM
 				src.Name, tgt.Key, key)
 			actions = append(actions, UpdateAction{"action": "setKey", "key": key})
 		}
-		actions = append(actions, BuildPaymentIntegrationUpdateActions(src, *tgt, s.cfg.DeploymentMapping)...)
+		actions = append(actions, BuildPaymentIntegrationUpdateActions(src, *tgt, deploymentMapping)...)
 
 		if len(actions) == 0 {
 			s.printf("  [SKIP]   payment integration %q — already up to date\n", key)
